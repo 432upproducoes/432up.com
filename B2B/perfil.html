@@ -1096,7 +1096,9 @@
       }
 
       window.adicionarVitrine = async function () {
-        var r = await sbPartner.rpc('solicitar_vitrine', { p_dados: {} });
+        var nome = (prompt('Nome artístico da nova vitrine:') || '').trim();
+        if (!nome) { showAlert('Informe o nome artístico da vitrine.', 'error'); return; }
+        var r = await sbPartner.rpc('solicitar_vitrine', { p_dados: { nome_artistico: nome } });
         if (r.error) { showAlert(r.error.message, 'error'); return; }
         var lista = await sbPartner.from('vitrines').select('ordem')
           .eq('parceiro_id', parceiroAtual.id).order('ordem', { ascending: false }).limit(1);
