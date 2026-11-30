@@ -1017,7 +1017,7 @@
       var vitrineNum = parseInt(new URLSearchParams(window.location.search).get('vitrine') || '1', 10);
       if (!(vitrineNum >= 1 && vitrineNum <= 3)) vitrineNum = 1;
       var IDENTIDADE_KEYS = ['nome_completo','empresa','whatsapp','instagram','cpf_cnpj','data_nascimento','rg','aceite_compartilhar_cliente','aceite_compartilhar_em',
-        'cep','endereco','bairro','cidade','estado','tipo_pix','chave_pix','termos_aceitos','termos_aceitos_em','receber_email'];
+        'cep','endereco','bairro','cidade','estado','tipo_pix','chave_pix','termos_aceitos','termos_aceitos_em','receber_email','is_artista'];
 
       function prefixoMidia() {
         return parceiroAtual.user_id + (vitrineNum > 1 ? '/vitrine-' + vitrineNum : '');
@@ -1096,9 +1096,7 @@
       }
 
       window.adicionarVitrine = async function () {
-        var nome = (prompt('Nome artístico da nova vitrine:') || '').trim();
-        if (!nome) { showAlert('Informe o nome artístico da vitrine.', 'error'); return; }
-        var r = await sbPartner.rpc('solicitar_vitrine', { p_dados: { nome_artistico: nome } });
+        var r = await sbPartner.rpc('solicitar_vitrine', { p_dados: {} });
         if (r.error) { showAlert(r.error.message, 'error'); return; }
         var lista = await sbPartner.from('vitrines').select('ordem')
           .eq('parceiro_id', parceiroAtual.id).order('ordem', { ascending: false }).limit(1);
@@ -1920,6 +1918,9 @@
           
           // Compatibilidade legada
           perfil: perfilLegadoEnum,
+
+          // Artista = grupo 'Artistas' da taxonomia (mantém a flag sincronizada com o perfil)
+          is_artista: nomePerfilBase === 'Artistas',
 
           cpf_cnpj: document.getElementById('fCpfCnpj').value.trim(),
           data_nascimento: document.getElementById('fNascimento').value || null,
