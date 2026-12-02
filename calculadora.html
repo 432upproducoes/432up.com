@@ -255,7 +255,7 @@
 
     /* ===== STEPPER — aparência copiada da navegação da área do cliente ===== */
     .config-progress {
-      display: block;
+      display: flow-root;
       margin: 0;
       padding: 0;
       border: 0;
@@ -715,6 +715,8 @@
       cursor: pointer;
       touch-action: pan-y;
       -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
     }
     input[type="range"]::-webkit-slider-runnable-track {
       height: 6px;
@@ -1474,15 +1476,27 @@
     let _lastTrackedStep = 0;
 
 
-    /* ===== Stepper condensado: encaixa abaixo do cabeçalho ao chegar nele ===== */
+    /* ===== Stepper condensado: fixa sem alterar o respiro do conteúdo ===== */
     (function () {
       const nav = document.querySelector('#stepperTabsWrap .progress-dots');
       const wrap = document.getElementById('stepperTabsWrap');
       if (!nav || !wrap) return;
       let base = 0;
+      let navReserve = 0;
+      let wrapPaddingTop = 0;
+      const trackDots = wrap.querySelector('.stepper-track-dots');
+
       function headerBottom() {
         const h = document.getElementById('calc-header');
         return h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 0;
+      }
+      function measureOriginalLayout() {
+        const navStyle = getComputedStyle(nav);
+        const wrapStyle = getComputedStyle(wrap);
+        base = wrap.getBoundingClientRect().height;
+        navReserve = nav.getBoundingClientRect().height +
+          (parseFloat(navStyle.marginTop) || 0) + (parseFloat(navStyle.marginBottom) || 0);
+        wrapPaddingTop = parseFloat(wrapStyle.paddingTop) || 0;
       }
       function applyGlassSkin() {
         const h = document.getElementById('calc-header');
@@ -1508,17 +1522,26 @@
       }
       function updateDock() {
         const hb = headerBottom();
-        if (!nav.classList.contains('fixo')) base = wrap.offsetHeight;
         const passed = wrap.getBoundingClientRect().top <= hb;
+        if (!nav.classList.contains('fixo')) measureOriginalLayout();
         if (passed && hb > 0) {
+          // Keep the wrapper's original total height and reserve the exact space
+          // formerly occupied by the now-fixed navigation, including its margins.
+          wrap.style.boxSizing = 'border-box';
           wrap.style.height = base + 'px';
+          wrap.style.paddingTop = (wrapPaddingTop + navReserve) + 'px';
           nav.classList.add('fixo');
           nav.style.top = hb + 'px';
+          // The nav's original bottom margin is already reserved above the dots.
+          if (trackDots) trackDots.style.marginTop = '0px';
           applyGlassSkin();
         } else {
           nav.classList.remove('fixo');
           nav.style.top = '';
           wrap.style.height = '';
+          wrap.style.boxSizing = '';
+          wrap.style.paddingTop = '';
+          if (trackDots) trackDots.style.marginTop = '';
           clearGlassSkin();
         }
       }
@@ -1528,6 +1551,50 @@
       window.addEventListener('pageshow', updateDock);
       [300, 1000, 2500].forEach(ms => setTimeout(updateDock, ms));
       updateDock();
+    })();
+
+    /* ===== Slider: toque em qualquer ponto e arraste contínuo ===== */
+    (function () {
+      const sliders = document.querySelectorAll('input[type="range"]');
+      sliders.forEach((slider) => {
+        let activePointer = null;
+        let valueChangedDuringGesture = false;
+        const updateFromPointer = (event) => {
+          const rect = slider.getBoundingClientRect();
+          if (!rect.width) return;
+          const min = Number(slider.min || 0);
+          const max = Number(slider.max || 100);
+          const step = slider.step === 'any' ? 1 : Math.max(Number(slider.step || 1), Number.EPSILON);
+          const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+          const raw = min + ratio * (max - min);
+          const next = Math.max(min, Math.min(max, min + Math.round((raw - min) / step) * step));
+          if (Number(slider.value) !== next) {
+            slider.value = String(next);
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+            valueChangedDuringGesture = true;
+          }
+        };
+        slider.addEventListener('pointerdown', (event) => {
+          if (event.pointerType === 'mouse' && event.button !== 0) return;
+          activePointer = event.pointerId;
+          valueChangedDuringGesture = false;
+          updateFromPointer(event);
+          try { slider.setPointerCapture(event.pointerId); } catch (_) {}
+        });
+        slider.addEventListener('pointermove', (event) => {
+          if (activePointer !== event.pointerId) return;
+          updateFromPointer(event);
+        });
+        const endPointer = (event) => {
+          if (activePointer !== event.pointerId) return;
+          activePointer = null;
+          if (valueChangedDuringGesture) slider.dispatchEvent(new Event('change', { bubbles: true }));
+          valueChangedDuringGesture = false;
+        };
+        slider.addEventListener('pointerup', endPointer);
+        slider.addEventListener('pointercancel', endPointer);
+        slider.addEventListener('lostpointercapture', endPointer);
+      });
     })();
 
     function goToStep(step) {
