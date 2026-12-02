@@ -417,6 +417,25 @@ document.addEventListener('DOMContentLoaded', function () {
 
   var caseDetailCache = {};
   var currentCaseMedias = [];
+  var leadCaseRef = null;
+  var LEAD_WA_BASE = 'Olá! Realizei o contato pelo site da 432UP! e gostaria de alinhar um projeto.';
+
+  // Coloca/remove ?case=slug no endereço, para o botão Compartilhar levar ao álbum certo
+  function setCaseUrl(slug) {
+    try {
+      var u = new URL(location.href);
+      if (slug) u.searchParams.set('case', slug); else u.searchParams.delete('case');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (e) {}
+  }
+
+  // Atualiza a mensagem do botão WhatsApp direto do modal de contato (com ou sem case)
+  function syncLeadWaLink() {
+    var a = document.querySelector('#contact-overlay .btn-modal-wa-direct');
+    if (!a) return;
+    var txt = LEAD_WA_BASE + (leadCaseRef ? '\n\nTenho interesse no case: ' + leadCaseRef.title + '\n' + leadCaseRef.url : '');
+    a.setAttribute('href', 'https://wa.me/' + (window.CONTATO_WHATSAPP || '') + '?text=' + encodeURIComponent(txt));
+  }
 
   function escapeHtml(str) {
     if (!str) return '';
@@ -835,6 +854,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     currentCaseMedias = [];
+    setCaseUrl(slug);
 
     document.body.style.overflow = 'hidden';
     requestAnimationFrame(function () {
@@ -904,6 +924,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!modal) return;
     modal.classList.remove('open', 'glx-open');
     document.body.style.overflow = '';
+    setCaseUrl('');
     removeCaseMediaDots();
     modal.querySelectorAll('video').forEach(function (v) { v.pause(); });
   }
@@ -920,6 +941,9 @@ document.addEventListener('DOMContentLoaded', function () {
   var cdActionBtn = document.getElementById('cd-action-btn');
   if (cdActionBtn) {
     cdActionBtn.addEventListener('click', function () {
+      var tEl = document.getElementById('cd-title');
+      leadCaseRef = { title: tEl ? tEl.textContent.trim() : '', url: location.href };
+      syncLeadWaLink();
       closeCaseDetail();
       if (typeof openLeadModal === 'function') openLeadModal();
     });
@@ -966,15 +990,29 @@ document.addEventListener('DOMContentLoaded', function () {
     renderBrands();
     renderFilters();
     renderGrid(itens);
+
+    // Link direto de um álbum: galeria.html?case=slug
+    var wanted = (new URLSearchParams(location.search).get('case') || '').trim();
+    if (wanted) {
+      var it = itens.find(function (i) { return i.case_slug && i.case_slug.trim() === wanted; });
+      if (it) {
+        var hasCli = !!(it.cliente && it.cliente.trim());
+        openCaseDetail(wanted, hasCli ? it.cliente : (it.titulo || ''), hasCli ? (it.titulo || '') : '', it.cat || '', it.descricao || '');
+      } else {
+        setCaseUrl('');
+      }
+    }
   }
 
   var contactOverlay = document.getElementById('contact-overlay');
   var contactModalCloseBtn = document.getElementById('contact-modal-close-btn');
+  function resetLeadCase() { leadCaseRef = null; syncLeadWaLink(); }
   if (contactModalCloseBtn) contactModalCloseBtn.addEventListener('click', function () {
     contactOverlay.classList.remove('open', 'active');
+    resetLeadCase();
   });
   if (contactOverlay) contactOverlay.addEventListener('click', function (e) {
-    if (e.target === contactOverlay) contactOverlay.classList.remove('open', 'active');
+    if (e.target === contactOverlay) { contactOverlay.classList.remove('open', 'active'); resetLeadCase(); }
   });
 
   var btnSubmitContact = document.getElementById('btn-submit-general-contact');
@@ -1027,12 +1065,14 @@ document.addEventListener('DOMContentLoaded', function () {
         leadSaved = false;
       }
       var encoded = encodeURIComponent(
-        'Olá! Meu nome é ' + name + '.\nContato: ' + contact + '\nVi a galeria da 432UP e gostaria de conversar sobre um evento.\n\nDetalhes: ' + (msg || 'Nenhum')
+        'Olá! Meu nome é ' + name + '.\nContato: ' + contact + '\nVi a galeria da 432UP e gostaria de conversar sobre um evento.\n\nDetalhes: ' + (msg || 'Nenhum') +
+        (leadCaseRef ? '\n\nCase de interesse: ' + leadCaseRef.title + '\n' + leadCaseRef.url : '')
       );
       window.open('https://wa.me/' + (window.CONTATO_WHATSAPP || '') + '?text=' + encoded, '_blank');
       btnSubmitContact.innerText = 'Enviar Solicitação';
       btnSubmitContact.disabled = false;
       if (contactOverlay) contactOverlay.classList.remove('active', 'open');
+      resetLeadCase();
       if (leadSaved) showGalToast('Mensagem enviada com sucesso! Abrindo WhatsApp...', 'success');
       else showGalToast('Não conseguimos registrar sua mensagem no sistema, mas você já pode falar direto pelo WhatsApp.', 'error');
     });
