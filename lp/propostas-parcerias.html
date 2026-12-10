@@ -477,6 +477,10 @@
 #propostas-432up .item.locked.collapsed .desc,#propostas-432up .item.locked.collapsed .qty{display:none}
 #propostas-432up,#propostas-432up *{overflow-anchor:none}
 #propostas-432up .item.locked .price{font-size:11px}
+@media(max-width:860px){
+footer{display:none!important}
+#propostas-432up .mobilebar{z-index:2147483000!important}
+}
 @media(min-width:861px){
 main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
 #propostas-432up{padding-top:0!important;padding-bottom:0!important}
@@ -658,6 +662,25 @@ main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
     refreshSession();
     let base = 0, lp = 0, exp = 0, monthly = 0;
     const chosen = [], lpNames = [], expNames = [], monthlyNames = [];
+    /* Agrupamento por etapa (usado na mensagem do WhatsApp) */
+    const STAGE_LABELS = {
+      'Cardápio de experiências e serviços': 'Experiências e música ao vivo',
+      'Produção artística e audiovisual': 'Produção artística e audiovisual',
+      'Módulos principais': 'Soluções digitais / Web',
+      'Landing Pages complementares': 'Landing Pages',
+      'Funcionalidades digitais opcionais': 'Recursos adicionais',
+      'Gestão técnica, hospedagem e manutenção': 'Mensalidades'
+    };
+    const groups = [];
+    const addG = (el, text) => {
+      const sec = el.closest('section');
+      const h = sec ? sec.querySelector('h3') : null;
+      const raw = h ? h.textContent.trim() : 'Outros itens';
+      const title = STAGE_LABELS[raw] || raw;
+      let g = groups.find(x => x.title === title);
+      if (!g) { g = { title, items: [], monthly: raw === 'Gestão técnica, hospedagem e manutenção' }; groups.push(g); }
+      g.items.push(text);
+    };
 
     $$('input[type="checkbox"]').forEach(el => {
       const card = el.closest('.item, .mini');
@@ -678,10 +701,12 @@ main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
         }
         base += amount;
         chosen.push(label);
+        addG(el, label);
       }
       if (el.dataset.lp) {
         lp += Number(el.dataset.lpPrice || 1200);
         lpNames.push(el.dataset.lp);
+        addG(el, 'Landing Page: ' + el.dataset.lp);
       }
       if (el.dataset.expCheck !== undefined) {
         const expWrap = el.closest('[data-exp]');
@@ -691,11 +716,13 @@ main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
           const amount = Number(qtyWrap.dataset.unit || 0) * qtyValues[key];
           exp += amount;
           expNames.push((el.dataset.name || 'Experiência') + ' × ' + qtyValues[key]);
+          addG(el, (el.dataset.name || 'Experiência') + ' × ' + qtyValues[key]);
         }
       }
       if (el.dataset.month) {
         monthly += Number(el.dataset.month);
         monthlyNames.push(el.dataset.name || 'Serviço mensal');
+        addG(el, el.dataset.name || 'Serviço mensal');
       }
     });
 
@@ -725,7 +752,7 @@ main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
         (bundle ? 'Pacote integrado de R$ 299/mês' : monthlyNames.join(', '))] : [])
     ];
     setText('selectedList', lines.length ? lines.join(' · ') : 'Nenhum item selecionado.');
-    window.currentSummary = { base, lp, exp, total, monthly, chosen, lpNames, expNames, monthlyNames, bundle };
+    window.currentSummary = { base, lp, exp, total, monthly, chosen, lpNames, expNames, monthlyNames, bundle, groups };
   }
 
   // Quantidades e preços unitários.
@@ -788,17 +815,15 @@ main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
 
   // Enviar: usa o modal de lead do site (mesmo script do modelo LP) e o WhatsApp de contato.js.
   function buildMessage() {
-    const s = window.currentSummary || { chosen: [], lpNames: [], expNames: [], monthlyNames: [], total: 0, monthly: 0, bundle: false };
-    const lines = [
-      ...s.chosen,
-      ...s.lpNames.map(name => 'Landing Page: ' + name),
-      ...s.expNames,
-      ...(s.monthlyNames.length ? ['Mensalidades: ' + (s.bundle ? 'Pacote integrado (R$ 299/mês)' : s.monthlyNames.join(', '))] : [])
-    ];
+    const s = window.currentSummary || { groups: [], total: 0, monthly: 0, bundle: false };
+    const blocks = (s.groups || []).map(g => {
+      const items = g.monthly && s.bundle ? ['Pacote integrado (R$ 299/mês)'] : g.items;
+      return '*' + g.title + '*\n' + items.map(l => '• ' + l).join('\n');
+    });
     return 'Olá! Montei minha proposta 432UP!\n\n' +
-      (lines.length ? lines.map(l => '• ' + l).join('\n') : 'Nenhum item selecionado.') +
-      '\n\nInvestimento único: ' + money(s.total) +
-      '\nMensalidade: ' + money(s.monthly) + '/mês';
+      (blocks.length ? blocks.join('\n\n') : 'Nenhum item selecionado.') +
+      '\n\n*Investimento único:* ' + money(s.total) +
+      '\n*Mensalidade:* ' + money(s.monthly) + '/mês';
   }
   const sendBtn = $('#sendBtn');
   if (sendBtn) sendBtn.addEventListener('click', () => {
