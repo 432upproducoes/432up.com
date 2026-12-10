@@ -834,6 +834,7 @@ main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
       return;
     }
     const msg = buildMessage();
+    window.__p432WaMsg = msg;
     const area = document.getElementById('modal-lead-msg');
     if (area) area.value = msg;
     const wa = document.querySelector('#lead-modal .btn-modal-wa-direct');
@@ -847,6 +848,25 @@ main.lp-base-demo{padding-top:88px!important;padding-bottom:36px!important}
     if (typeof window.openLeadModal === 'function') window.openLeadModal();
     else { const m = document.getElementById('lead-modal'); if (m) { m.classList.add('active'); m.classList.add('open'); } }
   });
+
+  /* Botão "Conversar Direto via WhatsApp" do modal: o contato.js do site pode reescrever o link (ou tratar o clique)
+     e descartar a mensagem. Aqui o clique é interceptado na captura: mantém o número que o site definiu no link
+     e troca apenas o texto pela proposta montada. */
+  document.addEventListener('click', event => {
+    const a = event.target && event.target.closest ? event.target.closest('#lead-modal .btn-modal-wa-direct') : null;
+    if (!a || !window.__p432WaMsg) return;
+    event.preventDefault();
+    event.stopPropagation();
+    let url;
+    try {
+      const u = new URL(a.href);
+      u.searchParams.set('text', window.__p432WaMsg);
+      url = u.toString();
+    } catch (e) {
+      url = 'https://wa.me/?text=' + encodeURIComponent(window.__p432WaMsg);
+    }
+    window.open(url, '_blank', 'noopener');
+  }, true);
 
   const mobileSummary = $('#mobileSummary');
   if (mobileSummary) mobileSummary.addEventListener('click', () => {
